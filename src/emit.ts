@@ -1,5 +1,7 @@
 import type {
+  App,
   ComponentInternalInstance,
+  ComponentOptions,
   ComponentPublicInstance,
   devtools
 } from 'vue'
@@ -10,11 +12,22 @@ import { getGlobalThis } from './utils'
 type Events<T = unknown> = Record<number, Record<string, T[]>>
 
 const enum DevtoolsHooks {
+  // Confirms that Vue's DevTools hook is reporting events for this app.
+  APP_INIT = 'app:init',
+  // Reports a component's emit() call, not a native DOM event.
   COMPONENT_EMIT = 'component:emit'
 }
 
 const events: Events = {}
 const recordedUidsByRoot = new Map<number, Set<number>>()
+type VaporEventState = {
+  // Set when the hook receives app:init for this mount. Keep it after unmount
+  // so emitted() returns empty history rather than throwing.
+  supported: boolean
+  // Maps event names to argument lists. Unset on unmount to stop recording.
+  history?: Map<string, unknown[][]>
+}
+const vaporEvents = new WeakMap<App, VaporEventState>()
 
 export function emitted<T = unknown>(
   vm: ComponentPublicInstance,
@@ -30,8 +43,45 @@ export function emitted<T = unknown>(
   return vmEvents
 }
 
-export const attachEmitListener = () => {
-  // use devtools to capture this "emit"
+export function emittedVapor<T>(app: App, eventName?: string) {
+  const state = vaporEvents.get(app)
+  if (!state?.supported) {
+    throw new Error(
+      'Vapor emitted() requires a Vue development build or a production build with DevTools enabled; assert against listener props instead'
+    )
+  }
+
+  const { history } = state
+  if (eventName !== undefined) {
+    const calls = history?.get(eventName)
+    return calls as T[] | undefined
+  }
+  const allEvents = Object.fromEntries(history ?? [])
+  return allEvents as Record<string, T[]>
+}
+
+export function listenToVaporNativeEvents(app: App, roots: Node[]) {
+  const state = vaporEvents.get(app)
+  if (!state?.supported) return
+
+  // The app retains the root definition, even though its generic type omits emits.
+  const { emits } = app._component as ComponentOptions
+  const cleanUpCallbacks = listenToNativeEvents(roots, emits, (name, args) => {
+    if (state.history) recordVaporEvent(state.history, name, args)
+  })
+  if (cleanUpCallbacks.length) {
+    app.onUnmount(() => cleanUpCallbacks.forEach(cleanUp => cleanUp()))
+  }
+}
+
+export const attachEmitListener = (vaporApp?: App) => {
+  if (vaporApp) {
+    const state: VaporEventState = { supported: false, history: new Map() }
+    vaporEvents.set(vaporApp, state)
+    vaporApp.onUnmount(() => {
+      state.history = undefined
+    })
+  }
   setDevtoolsHook(createDevTools(), {})
 }
 
@@ -75,14 +125,30 @@ export function listenToNativeEvents(
   return cleanUpCallbacks
 }
 
-function captureDevtoolsVueComponentEmitEvent(
-  eventType: string,
-  payload: any[]
-) {
-  if (eventType === DevtoolsHooks.COMPONENT_EMIT) {
-    const [_, componentVM, event, eventArgs] = payload
-    recordEvent(componentVM, event, eventArgs)
+function captureDevtoolsEvent(eventType: string, payload: any[]) {
+  const [app, source, event, args] = payload
+  const state = vaporEvents.get(app)
+  if (eventType === DevtoolsHooks.APP_INIT) {
+    // Vue only sends this notification in builds that also report emits.
+    if (state) state.supported = true
+  } else if (eventType === DevtoolsHooks.COMPONENT_EMIT) {
+    if (!state) return recordEvent(source, event, args)
+    const { history } = state
+    // Ignore descendants and stop recording as soon as unmount clears history.
+    if (!history || source !== source.root) return
+    recordVaporEvent(history, event, args)
   }
+}
+
+function recordVaporEvent(
+  history: Map<string, unknown[][]>,
+  event: string,
+  args: unknown[]
+) {
+  // Each event contributes one argument list, even if the payload is repeated.
+  let calls = history.get(event)
+  if (!calls) history.set(event, (calls = []))
+  calls.push(args)
 }
 
 // devtools hook only catches Vue component custom events,
@@ -90,7 +156,7 @@ function captureDevtoolsVueComponentEmitEvent(
 function createDevTools(): any {
   return {
     emit(eventType, ...payload) {
-      captureDevtoolsVueComponentEmitEvent(eventType, payload)
+      captureDevtoolsEvent(eventType, payload)
       getGlobalThis().__VUE_DEVTOOLS_GLOBAL_HOOK__?.emit?.(
         eventType,
         ...payload
@@ -109,7 +175,7 @@ export const recordEvent = (
   event: string,
   args: unknown[]
 ): void => {
-  // Native Vapor mounts have no VTU event history, including VDOM children.
+  // See captureDevtoolsEvent for native Vapor root emit tracking.
   if ('vapor' in vm || 'vapor' in vm.root) return
 
   // Functional component wrapper creates a parent component
