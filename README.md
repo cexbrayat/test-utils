@@ -43,9 +43,10 @@ components and as `Record<string, unknown>` otherwise. It is not a
 `ComponentPublicInstance` and does not expose implicit setup state. Native wrapper
 queries read the mount container.
 
-Props can be supplied initially and updated with a typed `setProps`; `emitted` is not
-implemented yet and throws explicitly. Component discovery, ref selectors, shallow/stubs,
-mounting-option slots/data/mixins/mocks and SSR are also unsupported.
+Props can be supplied initially and updated with a typed `setProps`, but `props()`
+is unsupported and throws. `emitted` is not implemented yet and throws explicitly.
+Component discovery, ref selectors, shallow/stubs, mounting-option slots/data/mixins/mocks
+and SSR are also unsupported.
 `global.directives` must use the Vapor function signature
 `(el, getter, arg, modifiers)`; VDOM object directives are rejected. Defaults set
 in `config.global` for VDOM tests (mocks, mixins, stubs and

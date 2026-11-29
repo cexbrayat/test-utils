@@ -53,6 +53,10 @@ export class VaporWrapper<
     throw new Error('Component discovery is not supported for Vapor')
   }
 
+  props(_selector?: string): never {
+    throw new Error('props is not supported for Vapor')
+  }
+
   setProps(props: Partial<Props>): Promise<void> {
     this.updateProps(props as Record<string, unknown>)
     return nextTick()

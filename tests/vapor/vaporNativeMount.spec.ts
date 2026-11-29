@@ -654,6 +654,18 @@ describe('Vapor native mount', () => {
       )
     })
 
+    test('rejects props() on a mounted Vapor component', () => {
+      const wrapper = mount(Greeting, {
+        experimentalVapor: true,
+        props: { name: 'Ada' }
+      })
+
+      expect(() => wrapper.props()).toThrow('props is not supported for Vapor')
+      expect(() => wrapper.props('name')).toThrow(
+        'props is not supported for Vapor'
+      )
+    })
+
     test('rejects setData on a mounted Vapor component', () => {
       const wrapper = mount(ExposedCounter, { experimentalVapor: true })
 
