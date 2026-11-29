@@ -11,8 +11,9 @@ interface VaporInstance {
 type VaporBlock =
   | Node
   | VaporInstance
-  | { nodes: VaporBlock; isDisabled?: boolean }
+  | { nodes: VaporBlock; anchor?: Node; isDisabled?: boolean }
   | VaporBlock[]
+  | null
 
 // Vapor instances render a block instead of a VDOM subTree.
 export function isVaporInstance(
@@ -22,12 +23,19 @@ export function isVaporInstance(
 }
 
 export function getVaporRootNodes(block: VaporBlock): Node[] {
+  // The instance can exist before setup has produced its block.
+  if (block === null) return []
   if (block instanceof Node) return [block]
   if (Array.isArray(block)) return block.flatMap(getVaporRootNodes)
   if ('vapor' in block) return getVaporRootNodes(block.block)
   // Enabled Teleports retain their children in the block but render elsewhere.
   if (block.isDisabled === false) return []
-  return getVaporRootNodes(block.nodes)
+
+  // Fragment anchors follow their content in the DOM. When a v-if is inactive,
+  // its anchor is the only node for html() to serialize.
+  const nodes = getVaporRootNodes(block.nodes)
+  if (block.anchor) nodes.push(block.anchor)
+  return nodes
 }
 
 export function getRootNodes(vnode: VNode): Node[] {

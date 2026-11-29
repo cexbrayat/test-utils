@@ -201,7 +201,15 @@ export class VueWrapper<
       ) {
         // We are rendering other component, check it's tree instead
         if (isVaporInstance(subTree.component)) {
-          return getVaporRootNodes(subTree.component).length > 1
+          // Keep template comments and anchors in html(), but don't count them
+          // as roots when deciding whether element should return the container.
+          // Vapor uses comment anchors in development and empty text in production.
+          const roots = getVaporRootNodes(subTree.component).filter(
+            node =>
+              node.nodeType !== Node.COMMENT_NODE &&
+              !(node.nodeType === Node.TEXT_NODE && node.nodeValue === '')
+          )
+          return roots.length > 1
         }
         if (subTree.component?.subTree) {
           return checkTree(subTree.component.subTree)

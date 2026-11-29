@@ -16,11 +16,15 @@ import {
   mount,
   shallowMount
 } from '../../src'
+import { getVaporRootNodes } from '../../src/utils/getRootNodes'
 import Async from './Async.vue'
+import CommentedRoot from './CommentedRoot.vue'
+import ConditionalRoot from './ConditionalRoot.vue'
 import Counter from './Counter.vue'
 import ExposedCounter from './ExposedCounter.vue'
 import GlobalDefaults from './GlobalDefaults.vue'
 import Greeting from './Greeting.vue'
+import ListRoot from './ListRoot.vue'
 import Teleported from './Teleported.vue'
 import Unexposed from './Unexposed.vue'
 
@@ -83,6 +87,42 @@ describe('Vapor interop', () => {
 
       // Parent adds no DOM of its own; the paragraph is its root too.
       expect(wrapper.element).toBe(wrapper.get('p').element)
+    })
+
+    test('does not count a Vapor template comment as another root', () => {
+      const Parent = { render: () => h(CommentedRoot) }
+      const wrapper = mount(Parent, { global: { plugins: [interop] } })
+
+      expect(wrapper.html({ raw: true })).toBe('<p>single</p><!--note-->')
+      expect(wrapper.element).toBe(wrapper.get('p').element)
+    })
+
+    test('does not count the anchor of a one-item Vapor v-for as another root', () => {
+      const Parent = { render: () => h(ListRoot) }
+      const wrapper = mount(Parent, { global: { plugins: [interop] } })
+
+      // Vue can expose a text node as $el for a root v-for. The wrapper should
+      // preserve that node rather than fall back to the mount container.
+      expect(wrapper.element).toBe(wrapper.vm.$el)
+    })
+
+    test('serializes the Vapor conditional anchor in DOM order', async () => {
+      const Parent = defineComponent({
+        props: { show: Boolean },
+        setup: props => () => h(ConditionalRoot, { show: props.show })
+      })
+      const wrapper = mount(Parent, { global: { plugins: [interop] } })
+
+      expect(wrapper.html()).toBe('<!--if-->')
+      await wrapper.setProps({ show: true })
+      expect(wrapper.html({ raw: true })).toBe(
+        '<button>select</button><!--if-->'
+      )
+      expect(wrapper.element).toBe(wrapper.get('button').element)
+    })
+
+    test('has no roots before a Vapor instance has a block', () => {
+      expect(getVaporRootNodes({ vapor: true, block: null })).toEqual([])
     })
 
     test('updates a Vapor child when its VDOM parent receives new props', async () => {
