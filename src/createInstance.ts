@@ -171,10 +171,15 @@ export function createInstance(
   const originalComponent = unwrapLegacyVueExtendComponent(inputComponent)
   const isVapor = !!(originalComponent as any).__vapor
   const useVapor = !!options?.experimentalVapor
-  if (isVapor !== useVapor) {
+  if (isVapor && !useVapor) {
     throw new Error('Mount Vapor components with experimentalVapor: true')
   }
   if (useVapor) {
+    if (!isVapor) {
+      throw new Error(
+        'experimentalVapor: true is only supported for Vapor components'
+      )
+    }
     return createVaporInstance(originalComponent, options)
   }
   let component: ConcreteComponent

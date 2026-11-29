@@ -27,6 +27,14 @@ describe('Vapor native mount', () => {
       )
     })
 
+    test('rejects the Vapor opt-in for a VDOM root', () => {
+      expect(() =>
+        mount({ template: '<p>VDOM</p>' }, { experimentalVapor: true })
+      ).toThrow(
+        'experimentalVapor: true is only supported for Vapor components'
+      )
+    })
+
     test('rejects an async Vapor root mounted without Suspense', () => {
       // The native mount has no parent Suspense boundary to await setup.
       expect(() => mount(Async, { experimentalVapor: true })).toThrow(
