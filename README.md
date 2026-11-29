@@ -16,7 +16,7 @@ Get started with the [documentation](https://test-utils.vuejs.org/).
 ## Experimental Vapor mounting
 
 Compiled `<script setup vapor>` components can opt in to DOM mounting on Vue 3.6
-(currently tested on RC.16) using Vue's ESM builds:
+(currently tested on RC.17) using Vue's ESM builds:
 
 ```ts
 import { mount } from '@vue/test-utils'
@@ -78,7 +78,7 @@ export default defineConfig({
           )
         )
       },
-      { find: /^vue$/, replacement: 'vue/dist/vue.runtime.esm-bundler.js' },
+      { find: /^vue$/, replacement: 'vue/dist/vue.esm-bundler.js' },
       {
         find: /^@vue\/(runtime-dom|runtime-core|reactivity|shared)$/,
         replacement: '@vue/$1/dist/$1.esm-bundler.js'
