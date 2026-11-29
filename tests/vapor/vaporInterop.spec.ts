@@ -21,6 +21,7 @@ import Counter from './Counter.vue'
 import ExposedCounter from './ExposedCounter.vue'
 import GlobalDefaults from './GlobalDefaults.vue'
 import Greeting from './Greeting.vue'
+import Teleported from './Teleported.vue'
 import Unexposed from './Unexposed.vue'
 
 // Keep Vue 3.5 type checks working without importing a 3.6-only export by name.
@@ -123,6 +124,38 @@ describe('Vapor interop', () => {
 
       // Neither sibling alone represents the whole component.
       expect(wrapper.element).toBe(wrapper.get('p').element.parentElement)
+    })
+
+    test('exposes Vapor Teleport content only while it is rendered in place', async () => {
+      // Render the Vapor child directly so VueWrapper has to collect its roots.
+      const Parent = defineComponent({
+        props: { disabled: Boolean },
+        setup: props => () => h(Teleported, { disabled: props.disabled })
+      })
+      const wrapper = mount(Parent, { global: { plugins: [interop] } })
+      const selector = '.teleported'
+      const paragraph = '<p class="teleported">teleported</p>'
+
+      // The paragraph is mounted in the target, not missing from the render.
+      const teleported = document.body.querySelector(selector)
+      expect(teleported?.textContent).toBe('teleported')
+      expect(wrapper.find(selector).exists()).toBe(false)
+      expect(wrapper.text()).toBe('')
+      expect(wrapper.html()).not.toContain(paragraph)
+
+      // Disabling Teleport moves the same node into the parent's mount container.
+      await wrapper.setProps({ disabled: true })
+      expect(document.body.querySelector(selector)).toBeNull()
+      expect(wrapper.get(selector).element).toBe(teleported)
+      expect(wrapper.text()).toBe('teleported')
+      expect(wrapper.html()).toContain(paragraph)
+
+      // Once the node moves back to the target, the wrapper must stop reporting it.
+      await wrapper.setProps({ disabled: false })
+      expect(document.body.querySelector(selector)).toBe(teleported)
+      expect(wrapper.find(selector).exists()).toBe(false)
+      expect(wrapper.text()).toBe('')
+      expect(wrapper.html()).not.toContain(paragraph)
     })
   })
 

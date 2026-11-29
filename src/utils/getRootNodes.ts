@@ -8,7 +8,11 @@ interface VaporInstance {
   block: VaporBlock
 }
 
-type VaporBlock = Node | VaporInstance | { nodes: VaporBlock } | VaporBlock[]
+type VaporBlock =
+  | Node
+  | VaporInstance
+  | { nodes: VaporBlock; isDisabled?: boolean }
+  | VaporBlock[]
 
 // Vapor instances render a block instead of a VDOM subTree.
 export function isVaporInstance(
@@ -20,7 +24,10 @@ export function isVaporInstance(
 export function getVaporRootNodes(block: VaporBlock): Node[] {
   if (block instanceof Node) return [block]
   if (Array.isArray(block)) return block.flatMap(getVaporRootNodes)
-  return getVaporRootNodes('vapor' in block ? block.block : block.nodes)
+  if ('vapor' in block) return getVaporRootNodes(block.block)
+  // Enabled Teleports retain their children in the block but render elsewhere.
+  if (block.isDisabled === false) return []
+  return getVaporRootNodes(block.nodes)
 }
 
 export function getRootNodes(vnode: VNode): Node[] {
