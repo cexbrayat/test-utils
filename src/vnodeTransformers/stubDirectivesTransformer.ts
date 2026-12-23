@@ -1,4 +1,5 @@
 import type { ConcreteComponent, Directive } from 'vue'
+import { stubDefinitions } from '../stubs'
 import { isObjectComponent } from '../utils'
 import { matchName } from '../utils/matchName'
 import type { VTUVNodeTypeTransformer } from './util'
@@ -57,6 +58,8 @@ export function createStubDirectivesTransformer({
         }
       }
       patchedTypes.set(type, patchedType)
+      // Keep a custom stub findable once its directives are stubbed
+      stubDefinitions.set(patchedType, stubDefinitions.get(type) ?? type)
       return patchedType
     }
 

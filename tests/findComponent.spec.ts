@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { defineComponent, h, nextTick } from 'vue'
+import type { Component } from 'vue'
+import { Teleport, defineComponent, h, nextTick } from 'vue'
 import { DOMWrapper, config, mount } from '../src'
 import Hello from './components/Hello.vue'
 import ComponentWithoutName from './components/ComponentWithoutName.vue'
@@ -297,6 +298,7 @@ describe('findComponent', () => {
     expect(wrapper.findAllComponents(Hello)).toHaveLength(1)
     expect(wrapper.findComponent(compB).exists()).toBe(true)
     expect(wrapper.findAllComponents(compB)).toHaveLength(1)
+    expect(wrapper.findAllComponents(reusedStub)).toHaveLength(2)
   })
 
   it('finds a component by its stub', () => {
@@ -397,6 +399,83 @@ describe('findComponent', () => {
     expect(wrapper.findComponent(compC).exists()).toBe(false)
     expect(wrapper.findComponent(AsyncComponent).exists()).toBe(true)
     expect(wrapper.findComponent(AsyncComponent).text()).toBe('Hello world')
+  })
+
+  it('does not mix up a custom stub and the component it replaces', () => {
+    const Leaf = { template: '<button />' }
+    const CustomStub = { template: '<span />' }
+    const parent = (name: string) => ({
+      components: { [name]: Leaf },
+      template: `<${name} />`
+    })
+    const wrapper = mount(
+      {
+        render: () => [
+          h(parent('Real')),
+          h(parent('Stubbed')),
+          h(parent('Custom')),
+          h(CustomStub, { id: 'not-a-stub' })
+        ]
+      },
+      { global: { stubs: { Real: false, Stubbed: true, Custom: CustomStub } } }
+    )
+    const html = (selector: Component) =>
+      wrapper.findAllComponents(selector).map(found => found.html())
+
+    expect(html(Leaf)).toEqual([
+      '<button></button>',
+      '<stubbed-stub></stubbed-stub>',
+      '<span></span>'
+    ])
+    expect(html(CustomStub)).toEqual([
+      '<span></span>',
+      '<span id="not-a-stub"></span>'
+    ])
+  })
+
+  it('finds a component by its custom stub when stubbing its directives', () => {
+    const Leaf = { template: '<button />' }
+    const CustomStub = { directives: { foo: {} }, template: '<span v-foo />' }
+    const wrapper = mount(
+      { components: { Leaf }, template: '<div><Leaf /></div>' },
+      { global: { stubs: { Leaf: CustomStub, vFoo: true } } }
+    )
+
+    expect(wrapper.findAllComponents(CustomStub)).toHaveLength(1)
+    expect(wrapper.findAllComponents(Leaf)).toHaveLength(1)
+  })
+
+  it('finds a component by its custom stub after the stub replaced a built-in', () => {
+    const Leaf = { template: '<button />' }
+    const CustomStub = { template: '<span />' }
+    mount(
+      { render: () => h(Teleport, { to: 'body' }, [h('i')]) },
+      { global: { stubs: { teleport: CustomStub } } }
+    )
+
+    // the default stub of the built-in must not match the custom stub
+    const wrapper = mount(
+      {
+        components: { Leaf },
+        render: () => [h(Teleport, { to: 'body' }, [h('i')]), h(Leaf)]
+      },
+      {
+        global: {
+          stubs: { teleport: true, Leaf: CustomStub }
+        }
+      }
+    )
+
+    expect(
+      wrapper.findAllComponents(CustomStub).map(found => found.html())
+    ).toEqual(['<span></span>'])
+  })
+
+  it('throws when searching an undefined component', () => {
+    const wrapper = mount(compA)
+
+    // @ts-expect-error a wrong import in a JavaScript test
+    expect(() => wrapper.findAllComponents(undefined)).toThrow(TypeError)
   })
 
   it('finds a stub by name', () => {

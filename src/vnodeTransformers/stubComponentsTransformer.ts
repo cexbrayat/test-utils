@@ -26,7 +26,7 @@ import {
   getComponentRegisteredName
 } from '../utils/componentName'
 import { config } from '../config'
-import { registerStub } from '../stubs'
+import { registerPluginStub, registerStub, stubDefinitions } from '../stubs'
 
 export type CustomCreateStub = (params: {
   name: string
@@ -136,7 +136,7 @@ const createDefaultStub = (
     // copy: built-ins like Teleport bypass the transformation cache, so a
     // stable type reference is what keeps Vue from unmounting and
     // remounting the stubbed subtree on every re-render. registerStub
-    // keeps `findComponent(customStub)` working.
+    // keeps `findComponent(Teleport)` working.
     const customStub = stubs[pascalTag] ?? stubs[kebabTag]
     if (isComponent(customStub)) {
       registerStub({ source: type, stub: customStub })
@@ -345,15 +345,15 @@ export function createStubComponentsTransformer({
           ? unwrappedStub
           : null
 
-        // Edge case: stub is component, we will not render stub but instead will create
-        // a new "copy" of stub component definition, but we want user still to be able
-        // to find our component by stub definition, so we register it manually
-        registerStub({ source: type, stub: customStub })
-
         const specializedStubComponent: ConcreteComponent = stubFn
           ? (...args) => stubFn(...args)
           : { ...unwrappedStub }
         specializedStubComponent.props = unwrappedStub.props
+
+        // Edge case: stub is component, we will not render stub but instead will create
+        // a new "copy" of stub component definition, but we want user still to be able
+        // to find our component by stub definition, so we register it manually
+        stubDefinitions.set(specializedStubComponent, unwrappedStub)
 
         return specializedStubComponent
       })
@@ -378,7 +378,7 @@ export function createStubComponentsTransformer({
           config.plugins.createStubs?.({
             name: stubName,
             component: type,
-            registerStub
+            registerStub: registerPluginStub
           }) ??
           createStub({
             name: stubName,

@@ -187,6 +187,20 @@ describe('@vue/compat build', () => {
     expect(wrapper.findComponent(Foo).html()).toBe('<div>stubbed</div>')
   })
 
+  it('finds a component by its legacy Vue.extend stub', () => {
+    configureCompat({ MODE: 3, GLOBAL_EXTEND: 'suppress-warning' })
+
+    const Foo = { template: '<div>original</div>' }
+    const FooStub = Vue.extend({ template: '<div>stubbed</div>' })
+    const wrapper = mount(
+      { components: { Foo }, template: '<main><foo /></main>' },
+      { global: { stubs: { Foo: FooStub } } }
+    )
+
+    expect(wrapper.findAllComponents(FooStub)).toHaveLength(1)
+    expect(wrapper.findAllComponents(Foo)).toHaveLength(1)
+  })
+
   it('wrapper.vm points to correct instance when component is wrapped with Vue.extend', () => {
     configureCompat({
       MODE: 3,

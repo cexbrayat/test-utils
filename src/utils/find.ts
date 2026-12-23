@@ -6,7 +6,11 @@ import type {
   VNodeNormalizedChildren,
   VNodeTypes
 } from 'vue'
-import { getOriginalComponentFromStub } from '../stubs'
+import {
+  getOriginalComponentFromStub,
+  isPluginStubOf,
+  stubDefinitions
+} from '../stubs'
 import type { FindAllComponentsSelector } from '../types'
 import { isComponent } from '../utils'
 import { matchName } from './matchName'
@@ -104,15 +108,17 @@ export function matchesDefinition(
   // extract original component and also stub, which was
   // used to create specialized stub for render
 
-  const nodeTypeCandidates: VNodeTypes[] = [
+  const original = getOriginalComponentFromStub(node.type)
+  const nodeTypeCandidates = [
     node.type,
-    getOriginalComponentFromStub(node.type)
+    original,
+    stubDefinitions.get(node.type)
   ].filter(Boolean) as VNodeTypes[]
 
-  // our selector might be a stub itself
-  const target = getOriginalComponentFromStub(selector) ?? selector
-
-  return nodeTypeCandidates.includes(target)
+  return (
+    nodeTypeCandidates.includes(selector) ||
+    (!!original && isPluginStubOf(selector, original))
+  )
 }
 
 /**

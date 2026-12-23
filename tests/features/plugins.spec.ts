@@ -10,7 +10,7 @@ import {
 import type { ComponentPublicInstance } from 'vue'
 import { h } from 'vue'
 import type { VueWrapper } from '../../src'
-import { config, mount } from '../../src'
+import { config, flushPromises, mount } from '../../src'
 
 declare module '../../src/vueWrapper' {
   interface VueWrapper {
@@ -154,6 +154,92 @@ describe('createStubs', () => {
       component: Child2,
       registerStub: expect.any(Function)
     })
+  })
+
+  it.each([
+    { when: 'before returning', late: false },
+    { when: 'later', late: true }
+  ])(
+    'finds a component by the stub registered $when for a returned copy',
+    async ({ late }) => {
+      const RegisteredStub = {
+        directives: { foo: {} },
+        render: () => h('div', 'registered stub')
+      }
+      const createCopy = ({ component, registerStub }: any) => {
+        const register = () =>
+          registerStub({ source: component, stub: RegisteredStub })
+        if (late) Promise.resolve().then(register)
+        else register()
+        return { ...RegisteredStub } as any
+      }
+
+      for (const vFoo of [false, true]) {
+        customCreateStub.mockImplementationOnce(createCopy)
+        const wrapper = mount(Parent, {
+          global: { stubs: { child2: true, vFoo } }
+        })
+        await flushPromises()
+
+        expect(wrapper.findAllComponents(RegisteredStub)).toHaveLength(1)
+        expect(wrapper.findAllComponents(Child2)).toHaveLength(1)
+      }
+    }
+  )
+
+  it('keeps finding a component by its stub when the returned copy is reused', () => {
+    const RegisteredStub = {
+      directives: { foo: {} },
+      render: () => h('div', 'registered stub')
+    }
+    const copy = { ...RegisteredStub } as any
+    const reuseCopy = ({ component, registerStub }: any) => {
+      registerStub({
+        source: component,
+        stub: component === Child1 ? RegisteredStub : copy
+      })
+      return copy
+    }
+    const mountStubbed = (child: string) => {
+      customCreateStub.mockImplementationOnce(reuseCopy)
+      return mount(Parent, { global: { stubs: { [child]: true, vFoo: true } } })
+    }
+
+    const wrapper = mountStubbed('child1')
+    const otherWrapper = mountStubbed('child2')
+
+    expect(wrapper.findAllComponents(RegisteredStub)).toHaveLength(2)
+    expect(otherWrapper.findAllComponents(RegisteredStub)).toHaveLength(0)
+  })
+
+  it('does not find the returned stub by a stub registered for another component', () => {
+    const Inner = { render: () => h('i') }
+    const InnerStub = { render: () => h('span') }
+    customCreateStub.mockImplementationOnce(({ registerStub }: any) => {
+      registerStub({ source: Inner, stub: InnerStub })
+      return { render: () => h('section', [h(InnerStub)]) } as any
+    })
+    const wrapper = mount(Parent, { global: { stubs: { child2: true } } })
+
+    expect(
+      wrapper.findAllComponents(InnerStub).map(found => found.html())
+    ).toEqual(['<span></span>'])
+  })
+
+  it('finds a component by every stub registered for it', () => {
+    const FirstStub = { render: () => h('div', 'first stub') }
+    const SecondStub = { render: () => h('div', 'second stub') }
+    customCreateStub.mockImplementationOnce(
+      ({ component, registerStub }: any) => {
+        registerStub({ source: component, stub: FirstStub })
+        registerStub({ source: component, stub: SecondStub })
+        return { ...SecondStub } as any
+      }
+    )
+    const wrapper = mount(Parent, { global: { stubs: { child2: true } } })
+
+    expect(wrapper.findAllComponents(FirstStub)).toHaveLength(1)
+    expect(wrapper.findAllComponents(SecondStub)).toHaveLength(1)
   })
 
   it('should be called only for stubbed components', () => {
